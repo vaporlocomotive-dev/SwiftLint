@@ -17,14 +17,15 @@ env:
   RELEASE_BRANCH: release/${{ inputs.version }}
   MIMALLOC_VERSION: 3.0.10
 
+permissions: {}
+
 jobs:
   setup-credentials:
     name: Setup Actor Credentials
     uses: ./.github/workflows/actor-credentials.yml
     with:
       actor: ${{ github.actor }}
-    permissions:
-      contents: write
+    permissions: {}
     secrets: inherit
 
   prepare-release:
@@ -54,7 +55,7 @@ jobs:
           sed -i -e '3s/.*/    version = "${{ inputs.version }}",/' MODULE.bazel
           sed -i -e "s/^\(\s*s\.version\s*=\s*'\)[^']*'/\1${{ inputs.version }}'/" SwiftLint.podspec
       - name: Configure Git author
-        uses: Homebrew/actions/git-user-config@main
+        uses: Homebrew/actions/git-user-config@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
       - name: Commit changes
@@ -232,7 +233,7 @@ jobs:
     steps:
       - *checkout-release-branch
       - name: Set up Swift
-        uses: compnerd/gha-setup-swift@main
+        uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main (2026-10-29)
         with:
           swift-version: ${{ env.SWIFT_VERSION }}
           swift-build: ${{ env.SWIFT_BUILD }}
@@ -306,7 +307,7 @@ jobs:
           ref: ${{ env.RELEASE_BRANCH }}
           persist-credentials: true
       - name: Configure author
-        uses: Homebrew/actions/git-user-config@main
+        uses: Homebrew/actions/git-user-config@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
       - name: Download binary artifacts

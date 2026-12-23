@@ -4,14 +4,15 @@ on:
   release:
     types: published
 
+permissions: {}
+
 jobs:
   setup-credentials:
     name: Setup Actor Credentials
     uses: ./.github/workflows/actor-credentials.yml
     with:
       actor: ${{ github.event.release.author.login }}
-    permissions:
-      contents: write
+    permissions: {}
     secrets: inherit
 
   extract-base-branch:
@@ -62,7 +63,7 @@ jobs:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
           persist-credentials: true
       - name: Configure Git author
-        uses: Homebrew/actions/git-user-config@main
+        uses: Homebrew/actions/git-user-config@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
       - name: Merge release branch
@@ -158,13 +159,13 @@ jobs:
     steps:
       - name: Set up Homebrew
         id: set-up-homebrew
-        uses: Homebrew/actions/setup-homebrew@main
+        uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
       - name: Configure Git author
-        uses: Homebrew/actions/git-user-config@main
+        uses: Homebrew/actions/git-user-config@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
       - name: Update Homebrew formula
-        uses: Homebrew/actions/bump-packages@main
+        uses: Homebrew/actions/bump-packages@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
           formulae: swiftlint

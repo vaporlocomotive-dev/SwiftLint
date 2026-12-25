@@ -16,6 +16,9 @@ env:
   DEVELOPER_DIR: /Applications/Xcode_26.5.app
   RELEASE_BRANCH: release/${{ inputs.version }}
   MIMALLOC_VERSION: 3.0.10
+  MIMALLOC_SHA256: ee5556a31060f2289497f00126e90bf871e90933f98e21ea13dca3578e9ccfb5
+
+permissions: {}
 
 jobs:
   setup-credentials:
@@ -23,8 +26,7 @@ jobs:
     uses: ./.github/workflows/actor-credentials.yml
     with:
       actor: ${{ github.actor }}
-    permissions:
-      contents: write
+    permissions: {}
     secrets: inherit
 
   prepare-release:
@@ -40,27 +42,38 @@ jobs:
           persist-credentials: true
       - name: Checkout or create release branch
         run: |
-          if git ls-remote --exit-code --heads origin ${{ env.RELEASE_BRANCH }}; then
-            git fetch origin ${{ env.RELEASE_BRANCH }}:${{ env.RELEASE_BRANCH }}
-            git checkout ${{ env.RELEASE_BRANCH }}
+          if git ls-remote --exit-code --heads origin "$RELEASE_BRANCH"; then
+            git fetch origin "${RELEASE_BRANCH}:${RELEASE_BRANCH}"
+            git checkout "$RELEASE_BRANCH"
           else
-            git checkout -b ${{ env.RELEASE_BRANCH }}
+            git checkout -b "$RELEASE_BRANCH"
           fi
       - name: Update changelog
-        run: "sed -i 's/## Main/## ${{ inputs.version }}: ${{ inputs.title }}/g' CHANGELOG.md"
-      - name: Update built-in versions
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_TITLE: ${{ inputs.title }}
         run: |
-          sed 's/__VERSION__/${{ inputs.version }}/g' tools/Version.swift.template > Source/SwiftLintFramework/Models/Version.swift
-          sed -i -e '3s/.*/    version = "${{ inputs.version }}",/' MODULE.bazel
-          sed -i -e "s/^\(\s*s\.version\s*=\s*'\)[^']*'/\1${{ inputs.version }}'/" SwiftLint.podspec
+          esc_version="$(printf '%s' "$RELEASE_VERSION" | sed 's/[\\/&]/\\&/g')"
+          esc_title="$(printf '%s' "$RELEASE_TITLE" | sed 's/[\\/&]/\\&/g')"
+          sed -i "s/## Main/## ${esc_version}: ${esc_title}/g" CHANGELOG.md
+      - name: Update built-in versions
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          esc_version="$(printf '%s' "$RELEASE_VERSION" | sed 's/[\\/&]/\\&/g')"
+          sed "s/__VERSION__/${esc_version}/g" tools/Version.swift.template > Source/SwiftLintFramework/Models/Version.swift
+          sed -i -e "3s/.*/    version = \"${esc_version}\",/" MODULE.bazel
+          sed -i -e "s/^\(\s*s\.version\s*=\s*'\)[^']*'/\1${esc_version}'/" SwiftLint.podspec
       - name: Configure Git author
-        uses: Homebrew/actions/git-user-config@main
+        uses: Homebrew/actions/git-user-config@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
       - name: Commit changes
         id: pre_release
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          git commit -a -m "Prepare ${{ inputs.version }} release"
+          git commit -a -m "Prepare ${RELEASE_VERSION} release"
           git push origin HEAD
 
   verify-podspec:
@@ -152,15 +165,19 @@ jobs:
       - name: Build mimalloc object
         run: |
           set -euxo pipefail
-          curl -sSfL "https://github.com/microsoft/mimalloc/archive/refs/tags/v${{ env.MIMALLOC_VERSION }}.tar.gz" | tar xz
+          mimalloc_tar="$(mktemp)"
+          trap 'rm -f "$mimalloc_tar"' EXIT
+          curl -sSfL -o "$mimalloc_tar" "https://github.com/microsoft/mimalloc/archive/refs/tags/v${MIMALLOC_VERSION}.tar.gz"
+          echo "${MIMALLOC_SHA256}  ${mimalloc_tar}" | sha256sum -c -
+          tar -xzf "$mimalloc_tar"
           export CC=clang
-          cmake -S "mimalloc-${{ env.MIMALLOC_VERSION }}" -B mimalloc-build \
+          cmake -S "mimalloc-${MIMALLOC_VERSION}" -B mimalloc-build \
             -DMI_BUILD_SHARED=OFF \
             -DMI_BUILD_STATIC=ON \
             -DMI_BUILD_OBJECT=OFF \
             -DCMAKE_BUILD_TYPE=Release
           cmake --build mimalloc-build --target mimalloc-static
-          cp mimalloc-${{ env.MIMALLOC_VERSION }}/LICENSE LICENSE.mimalloc
+          cp "mimalloc-${MIMALLOC_VERSION}/LICENSE" LICENSE.mimalloc
       - name: Build static binary
         run: |
           # To improve performance with musl, increase the stack size to 512KiB and
@@ -232,7 +249,7 @@ jobs:
     steps:
       - *checkout-release-branch
       - name: Set up Swift
-        uses: compnerd/gha-setup-swift@main
+        uses: compnerd/gha-setup-swift@57fe462cd3c7b05ae8fcff79b00719312e305257 # main (2026-10-29)
         with:
           swift-version: ${{ env.SWIFT_VERSION }}
           swift-build: ${{ env.SWIFT_BUILD }}
@@ -268,15 +285,17 @@ jobs:
         uses: microsoft/setup-msbuild@30375c66a4eea26614e0d39710365f22f8b0af57 # v3.0.0
       - name: Build WiX MSI
         shell: pwsh
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
-          $productVersion = "${{ inputs.version }}" -replace '-rc\.', '.'
+          $productVersion = $env:RELEASE_VERSION -replace '-rc\.', '.'
           & msbuild -nologo -restore `
             Platforms\Windows\SwiftLint.wixproj `
             -p:Configuration=Release `
             -p:InstallerPlatform=${{ matrix.wix-platform }} `
             -p:ProductVersion=$productVersion `
-            -p:SwiftLintBuildDir=${{ github.workspace }}\.build\${{ matrix.target-triple }}\release `
-            -p:OutputPath=${{ github.workspace }}\artifacts `
+            -p:SwiftLintBuildDir="$env:GITHUB_WORKSPACE\.build\${{ matrix.target-triple }}\release" `
+            -p:OutputPath="$env:GITHUB_WORKSPACE\artifacts" `
             -p:RunWixToolsOutOfProc=true
           Move-Item -Path "artifacts\SwiftLint.msi" -Destination "artifacts\SwiftLint.${{ matrix.arch }}.msi" -Force
       - name: Upload artifacts
@@ -306,7 +325,7 @@ jobs:
           ref: ${{ env.RELEASE_BRANCH }}
           persist-credentials: true
       - name: Configure author
-        uses: Homebrew/actions/git-user-config@main
+        uses: Homebrew/actions/git-user-config@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
       - name: Download binary artifacts
@@ -336,18 +355,25 @@ jobs:
           make --debug portable_zip
           make --debug zip_linux_release
       - name: Update binary target in Swift package
-        run: ./tools/update-artifact-bundle.sh "${{ inputs.version }}"
-      - name: Create tag and release commit
-        run: |
-          git commit -a -m "Release ${{ inputs.version }}"
-          git tag -a "${{ inputs.version }}" \
-            -m "Title: ${{ inputs.title }}" \
-            -m "Base: ${{ github.ref_name }}"
-          git push origin HEAD
-          git push origin "${{ inputs.version }}"
-      - name: Create release
-        run: ./tools/create-github-release.sh "${{ inputs.version }}"
         env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: ./tools/update-artifact-bundle.sh "$RELEASE_VERSION"
+      - name: Create tag and release commit
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+          RELEASE_TITLE: ${{ inputs.title }}
+          BASE_BRANCH: ${{ github.ref_name }}
+        run: |
+          git commit -a -m "Release ${RELEASE_VERSION}"
+          git tag -a "$RELEASE_VERSION" \
+            -m "Title: ${RELEASE_TITLE}" \
+            -m "Base: ${BASE_BRANCH}"
+          git push origin HEAD
+          git push origin "$RELEASE_VERSION"
+      - name: Create release
+        run: ./tools/create-github-release.sh "$RELEASE_VERSION"
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
           GITHUB_TOKEN: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
       - name: Add new changelog section
         run: |

@@ -4,14 +4,15 @@ on:
   release:
     types: published
 
+permissions: {}
+
 jobs:
   setup-credentials:
     name: Setup Actor Credentials
     uses: ./.github/workflows/actor-credentials.yml
     with:
       actor: ${{ github.event.release.author.login }}
-    permissions:
-      contents: write
+    permissions: {}
     secrets: inherit
 
   extract-base-branch:
@@ -28,18 +29,20 @@ jobs:
           persist-credentials: false
       - name: Extract base branch from tag message
         id: extract
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          TAG_MESSAGE=$(git show -s --format=%b "${{ github.event.release.tag_name }}")
+          TAG_MESSAGE=$(git show -s --format=%b "$TAG_NAME")
           BASE_BRANCH=$(echo "$TAG_MESSAGE" | grep "^Base:" | cut -d: -f2- | xargs)
           if [ -z "$BASE_BRANCH" ]; then
             BASE_BRANCH="main"
           fi
           echo "base-branch=$BASE_BRANCH" >> "$GITHUB_OUTPUT"
       - name: Check non-main release is pre-release
+        env:
+          BASE_BRANCH: ${{ steps.extract.outputs.base-branch }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          BASE_BRANCH="${{ steps.extract.outputs.base-branch }}"
-          IS_PRERELEASE="${{ github.event.release.prerelease }}"
-
           if [ "$BASE_BRANCH" != "main" ] && [ "$IS_PRERELEASE" != "true" ]; then
             echo "ERROR: Releases from non-main branches must be marked as pre-releases."
             echo "Base branch: $BASE_BRANCH"
@@ -62,7 +65,7 @@ jobs:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
           persist-credentials: true
       - name: Configure Git author
-        uses: Homebrew/actions/git-user-config@main
+        uses: Homebrew/actions/git-user-config@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
       - name: Merge release branch
@@ -158,13 +161,13 @@ jobs:
     steps:
       - name: Set up Homebrew
         id: set-up-homebrew
-        uses: Homebrew/actions/setup-homebrew@main
+        uses: Homebrew/actions/setup-homebrew@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
       - name: Configure Git author
-        uses: Homebrew/actions/git-user-config@main
+        uses: Homebrew/actions/git-user-config@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
       - name: Update Homebrew formula
-        uses: Homebrew/actions/bump-packages@main
+        uses: Homebrew/actions/bump-packages@adc387859055a3361ce97cd8b835d79563269a3f # 2026.12.21.1
         with:
           token: ${{ secrets[format('PERSONAL_GITHUB_TOKEN_{0}', needs.setup-credentials.outputs.author_uppercase)] }}
           formulae: swiftlint

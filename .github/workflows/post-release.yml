@@ -29,18 +29,20 @@ jobs:
           persist-credentials: false
       - name: Extract base branch from tag message
         id: extract
+        env:
+          TAG_NAME: ${{ github.event.release.tag_name }}
         run: |
-          TAG_MESSAGE=$(git show -s --format=%b "${{ github.event.release.tag_name }}")
+          TAG_MESSAGE=$(git show -s --format=%b "$TAG_NAME")
           BASE_BRANCH=$(echo "$TAG_MESSAGE" | grep "^Base:" | cut -d: -f2- | xargs)
           if [ -z "$BASE_BRANCH" ]; then
             BASE_BRANCH="main"
           fi
           echo "base-branch=$BASE_BRANCH" >> "$GITHUB_OUTPUT"
       - name: Check non-main release is pre-release
+        env:
+          BASE_BRANCH: ${{ steps.extract.outputs.base-branch }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
         run: |
-          BASE_BRANCH="${{ steps.extract.outputs.base-branch }}"
-          IS_PRERELEASE="${{ github.event.release.prerelease }}"
-
           if [ "$BASE_BRANCH" != "main" ] && [ "$IS_PRERELEASE" != "true" ]; then
             echo "ERROR: Releases from non-main branches must be marked as pre-releases."
             echo "Base branch: $BASE_BRANCH"

@@ -36,15 +36,15 @@ jobs:
       - name: Define variables
         id: vars
         run: |
-          if [[ "${{ github.event_name }}" == "push" ]]; then
+          if [[ "$EVENT_NAME" == "push" ]]; then
             {
               echo "checkout-ref=main"
               echo "docker-tag=latest"
             } >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.event_name }}" == "pull_request" ]]; then
+          elif [[ "$EVENT_NAME" == "pull_request" ]]; then
             {
               echo "checkout-ref=pr"
-              echo "docker-tag=pr-${{ github.event.pull_request.number }}"
+              echo "docker-tag=pr-${PR_NUMBER}"
             } >> "$GITHUB_OUTPUT"
           else
             {
@@ -54,6 +54,8 @@ jobs:
           fi
           echo "repository-lc=${REPOSITORY,,}" >> "$GITHUB_OUTPUT"
         env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           REPOSITORY: ${{ github.repository }}
           INPUTS_TAG: ${{ inputs.tag }}
 
@@ -122,7 +124,12 @@ jobs:
         registry: ghcr.io
     - name: Create manifest list and push
       working-directory: /tmp/digests
-      run: >-
-        docker buildx imagetools create
-        -t "ghcr.io/${{ needs.set-context.outputs.repository-lc }}:${{ needs.set-context.outputs.docker-tag }}"
-        $(printf 'ghcr.io/${{ needs.set-context.outputs.repository-lc }}@sha256:%s ' *)
+      env:
+        REPO_LC: ${{ needs.set-context.outputs.repository-lc }}
+        DOCKER_TAG: ${{ needs.set-context.outputs.docker-tag }}
+      run: |
+        images=()
+        for f in *; do
+          images+=("ghcr.io/${REPO_LC}@sha256:${f}")
+        done
+        docker buildx imagetools create -t "ghcr.io/${REPO_LC}:${DOCKER_TAG}" "${images[@]}"
